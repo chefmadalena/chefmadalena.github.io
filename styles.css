@@ -227,3 +227,24 @@ dialog::backdrop{background:rgba(15,42,99,.72)}
 .cookie-btn:focus-visible,.linklike:focus-visible{outline:3px solid var(--caramelo);outline-offset:2px}
 body.cookie-aberto .barra{display:none}
 .linklike{font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+
+/* Cupão de boas-vindas */
+.cupao-dialogo{width:min(400px,calc(100vw - 32px));padding:26px 22px 22px;text-align:center;background:#fff;border-top:6px solid var(--caramelo)}
+.cupao-dialogo[open]{animation:aparece .25s cubic-bezier(.2,.8,.2,1)}
+@keyframes aparece{from{transform:translateY(12px) scale(.97);opacity:0}to{transform:none;opacity:1}}
+.cupao-kicker{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--caramelo)}
+.cupao-dialogo h2{font-size:32px;margin-top:6px}
+.cupao-sub{margin-top:10px;color:var(--suave)}
+.cupao-sub b{color:var(--tinta)}
+.codigo{display:flex;align-items:stretch;margin-top:18px;border:2px dashed var(--cobalto);border-radius:8px;overflow:hidden;background:var(--vidrado)}
+.codigo-txt{flex:1;display:grid;place-items:center;font:700 24px/1 Inter,sans-serif;letter-spacing:.12em;color:var(--cobalto-esc);padding:14px 10px;user-select:all}
+.copiar{flex:none;min-width:92px;border:0;background:var(--cobalto);color:#fff;font:700 15px Inter,sans-serif;cursor:pointer;padding:0 14px}
+.copiar.copiado{background:var(--azeitona)}
+.cupao-como{margin-top:12px;font-size:14px;color:var(--suave)}
+.cupao-cta{display:flex;width:100%;margin-top:16px;font-size:17px}
+.cupao-cartao{display:flex;align-items:center;gap:12px;margin-top:14px;padding:11px 12px;border:2px dashed var(--caramelo);border-radius:8px;background:#FFF6E3;font-size:13.5px;line-height:1.4;text-align:left}
+.cupao-cartao b{color:var(--caramelo-esc)}
+.cupao-cartao span{display:block;color:var(--tinta);margin-top:2px}
+.cupao-cartao span b{color:var(--tinta)}
+.cupao-cartao .copiar{min-width:80px;min-height:42px;border-radius:6px;background:var(--caramelo)}
+.cupao-cartao .copiar.copiado{background:var(--azeitona)}

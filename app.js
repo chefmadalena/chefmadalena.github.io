@@ -51,6 +51,49 @@
     });
   });
 
+  /* Cupão: copiar o código (com recurso para browsers que bloqueiam a área de transferência, como o do Instagram) */
+  const copiarTexto = async (texto) => {
+    try { await navigator.clipboard.writeText(texto); return true; } catch (err) { /* tenta o método antigo */ }
+    const ta = document.createElement("textarea");
+    ta.value = texto; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;opacity:0";
+    (document.querySelector("dialog[open]") || document.body).appendChild(ta);
+    ta.select(); ta.setSelectionRange(0, texto.length);
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+    ta.remove();
+    return ok;
+  };
+  const marcarCopiado = (ok) => {
+    $$(".copiar").forEach((b) => {
+      b.textContent = ok ? "Copiado ✓" : "Seleciona";
+      b.classList.toggle("copiado", ok);
+    });
+  };
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-copiar]");
+    if (!b) return;
+    const ok = await copiarTexto(b.dataset.copiar);
+    marcarCopiado(ok);
+    registar(ok ? "cupao_copiado" : "cupao_copia_falhou");
+  });
+  const janelaCupao = $("#cupao");
+  const CHAVE_CUPAO = "madalena_cupao_visto";
+  let cupaoAberto = false;
+  if (janelaCupao && temDialogo) {
+    let visto = null;
+    try { visto = sessionStorage.getItem(CHAVE_CUPAO); } catch (err) { /* sem armazenamento */ }
+    if (!visto) {
+      janelaCupao.showModal();
+      cupaoAberto = true;
+      janelaCupao.addEventListener("close", () => {
+        cupaoAberto = false;
+        try { sessionStorage.setItem(CHAVE_CUPAO, "1"); } catch (err) { /* sem armazenamento */ }
+        if (cookiesPendentes) mostrarCookies(true);
+      }, { once: true });
+    }
+  }
+  let cookiesPendentes = false;
+
   /* Todos os botões de compra abrem a folha de compra; sem suporte, descem ao pedido */
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-comprar]");
@@ -85,6 +128,7 @@
         e.preventDefault();
         mostrar("Esta página é uma pré-visualização. O livro ainda não está à venda.");
       } else {
+        if (dados.cupao) copiarTexto(dados.cupao); /* leva o código já copiado para o checkout */
         registar("ir_para_checkout", "InitiateCheckout");
       }
     });
@@ -164,7 +208,10 @@
   if (medicao.clarity || medicao.pixel) {
     const escolha = lerEscolha();
     if (escolha === "granted") comecarMedicao();
-    else if (escolha !== "denied") mostrarCookies(true);
+    else if (escolha !== "denied") {
+      if (cupaoAberto) cookiesPendentes = true; /* o aviso de cookies aparece depois de fechar o cupão */
+      else mostrarCookies(true);
+    }
   }
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-consent]");
