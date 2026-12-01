@@ -2,48 +2,36 @@
   const dados = JSON.parse(document.getElementById("dados").textContent);
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const medicao = dados.medicao || {};
 
-  /* Tradicional / mais leve */
-  const seccao = $("#versoes");
-  const botoes = $$(".troca button");
-  const escolher = (v, foco) => {
-    seccao.dataset.versao = v;
-    botoes.forEach((b) => {
-      const ativo = b.dataset.versao === v;
-      b.setAttribute("aria-checked", String(ativo));
-      b.tabIndex = ativo ? 0 : -1;
-      if (ativo && foco) b.focus();
-    });
-    $("#versao-desc").textContent = dados.rabanadas[v].desc;
-    dados.rabanadas[v].medidas.forEach((m, i) => {
-      const el = $$(".medida")[i];
-      $("dd", el).textContent = m.texto;
-      $("i", el).style.width = `${m.pct}%`;
-    });
+  /* Origem da visita (?o=dm-rabanadas, ?o=bio…) para separar DM e bio no Clarity */
+  const origem = (new URLSearchParams(location.search).get("o") || "").replace(/[^a-z0-9_-]/gi, "").slice(0, 40);
+
+  /* Receitas: 12 em destaque; "Ver as 50" ou um capítulo mostram todas */
+  const grelha = $("#azulejos");
+  const verTodas = $("#ver-todas");
+  const mostrarTodas = () => {
+    if (grelha.dataset.todas === "true") return;
+    grelha.dataset.todas = "true";
+    verTodas.hidden = true;
+    verTodas.setAttribute("aria-expanded", "true");
   };
-  botoes.forEach((b) => {
-    b.addEventListener("click", () => escolher(b.dataset.versao));
-    b.addEventListener("keydown", (e) => {
-      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
-      e.preventDefault();
-      escolher(b.dataset.versao === "t" ? "l" : "t", true);
-    });
-  });
-  escolher("t");
-
-  /* Filtro por capítulo */
+  verTodas.addEventListener("click", () => { mostrarTodas(); registar("ver_todas"); });
   const chips = $$(".chips button");
   const azulejos = $$(".azulejo");
   chips.forEach((c) => c.addEventListener("click", () => {
     chips.forEach((x) => x.setAttribute("aria-pressed", String(x === c)));
+    if (c.dataset.cap) mostrarTodas();
     azulejos.forEach((a) => {
       a.dataset.apagado = String(Boolean(c.dataset.cap) && a.dataset.cap !== c.dataset.cap);
     });
   }));
 
-  /* Ficha do prato */
-  const dialogo = $("#prato");
-  const abrir = (n) => {
+  /* Diálogos: ficha do prato e folha de compra */
+  const prato = $("#prato");
+  const compra = $("#compra");
+  const temDialogo = typeof compra.showModal === "function";
+  const abrirPrato = (n) => {
     const r = dados.receitas[n];
     const img = $("#prato-img");
     img.src = `assets/pratos/${String(n).padStart(2, "0")}.webp`;
@@ -54,47 +42,80 @@
     $("#prato-leve").textContent = r.leve;
     $("#prato-muda").textContent = r.muda;
     $("#prato-kcal").textContent = `Por ${r.unidade}: cerca de ${r.kcalT} kcal na tradicional e ${r.kcalL} kcal na mais leve (estimativa).`;
-    dialogo.showModal();
+    if (temDialogo) prato.showModal();
   };
-  azulejos.forEach((a) => a.addEventListener("click", () => abrir(a.dataset.n)));
-  $("#prato-fechar").addEventListener("click", () => dialogo.close());
-  dialogo.addEventListener("click", (e) => { if (e.target === dialogo) dialogo.close(); });
+  azulejos.forEach((a) => a.addEventListener("click", () => { abrirPrato(a.dataset.n); registar("prato_aberto"); }));
+  $$("dialog").forEach((d) => {
+    d.addEventListener("click", (e) => {
+      if (e.target === d || e.target.closest("[data-fechar]")) d.close();
+    });
+  });
+
+  /* Todos os botões de compra abrem a folha de compra; sem suporte, descem ao pedido */
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-comprar]");
+    if (!b || !temDialogo) return;
+    e.preventDefault();
+    if (prato.open) prato.close();
+    compra.showModal();
+    registar("compra_aberta");
+  });
+
+  /* Pedido: confirmação da entrega imediata, depois a Payhip */
+  $$(".cta-compra").forEach((btn) => {
+    const cartao = btn.closest(".cartao, .folha");
+    const caixa = $(".consentir", cartao);
+    const rotulo = caixa.closest(".consentimento");
+    const aviso = $(".aviso", cartao);
+    const mostrar = (texto) => { aviso.textContent = texto; aviso.hidden = false; };
+    caixa.addEventListener("change", () => {
+      if (!caixa.checked) return;
+      aviso.hidden = true;
+      rotulo.classList.remove("erro");
+      registar("caixa_marcada");
+    });
+    btn.addEventListener("click", (e) => {
+      if (!caixa.checked) {
+        e.preventDefault();
+        rotulo.classList.add("erro");
+        mostrar("Falta só marcar a caixa acima para receberes o PDF logo.");
+        caixa.focus();
+        registar("comprar_sem_caixa");
+      } else if (btn.dataset.publicado !== "sim") {
+        e.preventDefault();
+        mostrar("Esta página é uma pré-visualização. O livro ainda não está à venda.");
+      } else {
+        registar("ir_para_checkout", "InitiateCheckout");
+      }
+    });
+  });
+
+  /* Contagem verdadeira até à consoada (hora de Lisboa) */
+  const contagem = $("#contagem");
+  const hoje = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Lisbon" }));
+  const ano = hoje.getFullYear();
+  const dia = Math.floor((new Date(ano, 11, 24) - new Date(ano, hoje.getMonth(), hoje.getDate())) / 864e5);
+  if (hoje.getMonth() === 11 && dia >= 1) {
+    const dias = dia === 1 ? "Falta <b>1 dia</b>" : `Faltam <b>${dia} dias</b>`;
+    const cal = hoje.getDate() < 14
+      ? "O calendário do livro começa a <b>14 de dezembro</b>."
+      : "O calendário do livro já começou: segues a partir de hoje.";
+    contagem.innerHTML = `${dias} para a consoada. ${cal}`;
+    contagem.hidden = false;
+  }
 
   /* Barra de compra no telemóvel: aparece depois do topo e sai junto ao pedido */
   const barra = $("#barra");
   const visivel = { hero: true, pedido: false };
-  const atualizar = () => { barra.hidden = visivel.hero || visivel.pedido; };
   const obs = new IntersectionObserver((entradas) => {
     entradas.forEach((e) => {
       if (e.target.classList.contains("hero-compra")) visivel.hero = e.isIntersecting;
       else visivel.pedido = e.isIntersecting;
     });
-    atualizar();
+    barra.hidden = visivel.hero || visivel.pedido;
   });
   obs.observe($(".hero-compra"));
   obs.observe($("#pedido"));
-
-  /* Compra: pede a entrega imediata e, em pré-visualização, não sai da página */
-  const comprar = $("#comprar");
-  const consentimento = $("#consentimento");
-  const aviso = $("#aviso-checkout");
-  const mostrar = (texto) => { aviso.textContent = texto; aviso.hidden = false; };
-  consentimento.addEventListener("change", () => {
-    if (consentimento.checked) { aviso.hidden = true; registar("caixa_marcada"); }
-  });
-  comprar.addEventListener("click", (e) => {
-    if (!consentimento.checked) {
-      e.preventDefault();
-      registar("comprar_sem_caixa");
-      mostrar("Marca a caixa da entrega imediata para continuar.");
-      consentimento.focus();
-    } else if (comprar.dataset.publicado !== "sim") {
-      e.preventDefault();
-      mostrar("Esta página é uma pré-visualização. O livro ainda não está à venda.");
-    } else {
-      registar("ir_para_checkout", "InitiateCheckout");
-    }
-  });
 
   /* Medição: Clarity e Pixel só carregam depois de o visitante aceitar */
   function registar(evento, metaEvento) {
@@ -105,7 +126,6 @@
       }
     } catch (err) { /* sem medição */ }
   }
-  const medicao = dados.medicao || {};
   const CHAVE = "madalena_consent_v1";
   let aMedir = false;
   const lerEscolha = () => { try { return localStorage.getItem(CHAVE); } catch (err) { return null; } };
@@ -121,6 +141,8 @@
         y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y);
       })(window, document, "clarity", "script", medicao.clarity);
       window.clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });
+      window.clarity("set", "versao", "v2");
+      if (origem) window.clarity("set", "origem", origem);
     }
     if (medicao.pixel) {
       !function (f, b, e, v, n, t, s) {
@@ -133,10 +155,10 @@
       window.fbq("track", "ViewContent", { content_name: "O Natal da Madalena", value: medicao.valor, currency: medicao.moeda });
     }
   }
-  const aviso_cookies = $("#cookie");
+  const avisoCookies = $("#cookie");
   const mostrarCookies = (sim) => {
-    if (!aviso_cookies) return;
-    aviso_cookies.hidden = !sim;
+    if (!avisoCookies) return;
+    avisoCookies.hidden = !sim;
     document.body.classList.toggle("cookie-aberto", sim);
   };
   if (medicao.clarity || medicao.pixel) {
@@ -175,6 +197,5 @@
     });
   }
   $$(".faq details").forEach((d, i) => d.addEventListener("toggle", () => { if (d.open) registar("faq_" + (i + 1)); }));
-  botoes.forEach((b) => b.addEventListener("click", () => registar(b.dataset.versao === "l" ? "versao_leve" : "versao_tradicional")));
-  azulejos.forEach((a) => a.addEventListener("click", () => registar("prato_aberto")));
+  $$(".paginas").forEach((p) => p.addEventListener("scroll", () => registar("paginas_deslizadas"), { once: true, passive: true }));
 })();
